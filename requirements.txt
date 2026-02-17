@@ -1,0 +1,13 @@
+# Vulnerability Checker Requirements
+# Python 3.8+
+
+# No external dependencies required for core functionality
+# All required modules are in Python standard library:
+# - subprocess
+# - json
+# - csv
+# - argparse
+# - pathlib
+# - datetime
+# - re
+# - platform

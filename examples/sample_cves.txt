@@ -1,0 +1,16 @@
+# Sample CVE List
+# Format: One CVE per line
+# Lines starting with # are comments
+
+CVE-2023-4911
+CVE-2023-4527
+CVE-2023-38545
+CVE-2023-38546
+
+# HTTP/2 Rapid Reset
+CVE-2023-44487
+
+# Additional CVEs
+CVE-2022-48624
+CVE-2023-5678
+CVE-2024-0001

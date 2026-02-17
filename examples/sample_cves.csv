@@ -1,0 +1,9 @@
+CVE,Description,Severity,CVSS_Score
+CVE-2023-4911,"GNU C Library buffer overflow vulnerability",High,7.8
+CVE-2023-4527,"CUPS vulnerability",Medium,6.5
+CVE-2023-38545,"curl SOCKS5 heap buffer overflow",Critical,9.8
+CVE-2023-38546,"curl cookie injection vulnerability",Low,3.7
+CVE-2023-44487,"HTTP/2 Rapid Reset Attack",High,7.5
+CVE-2022-48624,"less vulnerability allowing code execution",High,7.8
+CVE-2023-5678,"Sample kernel vulnerability",Critical,9.1
+CVE-2024-0001,"Sample openssl vulnerability",Important,8.2

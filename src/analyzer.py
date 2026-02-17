@@ -1,0 +1,184 @@
+"""
+CVE status analyzer
+"""
+
+from typing import List
+from .models import CVEResult, CVEStatus, Severity, SystemInfo
+from .yum_interface import YumInterface
+
+
+class CVEAnalyzer:
+    """Analyzes CVE status using yum/dnf updateinfo"""
+    
+    def __init__(self, system: SystemInfo):
+        """Initialize CVEAnalyzer
+        
+        Args:
+            system: SystemInfo object
+        """
+        self.system = system
+        self.yum = YumInterface(system)
+        self._cache = {}  # Cache for updateinfo results
+    
+    def analyze_cve(self, cve: str) -> CVEResult:
+        """Analyze a single CVE
+        
+        Args:
+            cve: CVE identifier
+        
+        Returns:
+            CVEResult object with status and details
+        """
+        # Check cache first
+        if cve in self._cache:
+            return self._cache[cve]
+        
+        try:
+            # Get updateinfo for this CVE
+            output = self.yum.get_cve_info(cve)
+            
+            if output is None:
+                # No information available
+                result = CVEResult(
+                    cve=cve,
+                    status=CVEStatus.NOT_AVAILABLE,
+                    description="No update information available for this CVE"
+                )
+            else:
+                # Parse the output
+                info = YumInterface.parse_updateinfo_details(output)
+                
+                # Determine status based on available information
+                status = self._determine_status(output, info)
+                
+                # Map severity
+                severity = self._map_severity(info.get('severity'))
+                
+                result = CVEResult(
+                    cve=cve,
+                    status=status,
+                    advisory=info.get('advisory'),
+                    packages=info.get('packages', []),
+                    severity=severity,
+                    description=info.get('description')
+                )
+            
+            # Cache the result
+            self._cache[cve] = result
+            return result
+        
+        except Exception as e:
+            # Return error result
+            return CVEResult(
+                cve=cve,
+                status=CVEStatus.ERROR,
+                error_message=str(e)
+            )
+    
+    def analyze_cves(self, cves: List[str], show_progress: bool = False) -> List[CVEResult]:
+        """Analyze multiple CVEs
+        
+        Args:
+            cves: List of CVE identifiers
+            show_progress: Whether to show progress output
+        
+        Returns:
+            List of CVEResult objects
+        """
+        results = []
+        total = len(cves)
+        
+        for i, cve in enumerate(cves, 1):
+            if show_progress:
+                print(f"Analyzing {i}/{total}: {cve}...", end='\r')
+            
+            result = self.analyze_cve(cve)
+            results.append(result)
+        
+        if show_progress:
+            print()  # New line after progress
+        
+        return results
+    
+    def _determine_status(self, raw_output: str, parsed_info: dict) -> CVEStatus:
+        """Determine CVE status from updateinfo output
+        
+        Args:
+            raw_output: Raw command output
+            parsed_info: Parsed information dictionary
+        
+        Returns:
+            CVEStatus enum value
+        """
+        output_lower = raw_output.lower()
+        
+        # Check for indicators that update is available but not installed
+        available_indicators = [
+            'available packages',
+            'available updates',
+            'update will be installed',
+            parsed_info.get('advisory') is not None
+        ]
+        
+        if any(indicator if isinstance(indicator, bool) else indicator in output_lower 
+               for indicator in available_indicators):
+            
+            # Check if it's already installed
+            installed_indicators = [
+                'installed packages',
+                'already installed',
+                'up to date'
+            ]
+            
+            if any(indicator in output_lower for indicator in installed_indicators):
+                return CVEStatus.PATCHED
+            else:
+                return CVEStatus.AVAILABLE
+        
+        # If we have package information, it's available
+        if parsed_info.get('packages'):
+            return CVEStatus.AVAILABLE
+        
+        # Check for "not applicable" indicators
+        not_applicable_indicators = [
+            'does not affect',
+            'not affected',
+            'not vulnerable'
+        ]
+        
+        if any(indicator in output_lower for indicator in not_applicable_indicators):
+            return CVEStatus.NOT_APPLICABLE
+        
+        # Default to unknown if we can't determine
+        return CVEStatus.UNKNOWN
+    
+    def _map_severity(self, severity_str: str) -> Severity:
+        """Map severity string to Severity enum
+        
+        Args:
+            severity_str: Severity string from updateinfo
+        
+        Returns:
+            Severity enum value
+        """
+        if not severity_str:
+            return Severity.UNKNOWN
+        
+        severity_str = severity_str.strip().title()
+        
+        try:
+            return Severity(severity_str)
+        except ValueError:
+            return Severity.UNKNOWN
+    
+    def get_available_cves(self) -> List[str]:
+        """Get list of all CVEs with available updates
+        
+        Returns:
+            List of CVE identifiers
+        """
+        return self.yum.list_all_cves()
+    
+    def clear_cache(self):
+        """Clear the analysis cache"""
+        self._cache.clear()
