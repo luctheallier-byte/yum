@@ -41,8 +41,13 @@ class CVEAnalyzer:
             
             if self.verbose and output:
                 import sys
-                print(f"\nDEBUG: Raw output for {cve}:", file=sys.stderr)
-                print(f"{output[:500]}...", file=sys.stderr) if len(output) > 500 else print(output, file=sys.stderr)
+                print(f"\nDEBUG: Raw output for {cve} ({len(output)} chars):", file=sys.stderr)
+                # Show more output for debugging
+                if len(output) > 1000:
+                    print(f"{output[:1000]}\n... [truncated, showing first 1000 chars] ...", file=sys.stderr)
+                else:
+                    print(output, file=sys.stderr)
+                print("DEBUG: --- End raw output ---\n", file=sys.stderr)
             
             if output is None:
                 # No information available - provide helpful description
@@ -74,7 +79,7 @@ class CVEAnalyzer:
                     description = (
                         f"Unable to determine status from dnf/yum output. "
                         f"The CVE was found in the database but the response format was unexpected. "
-                        f"Run with --verbose to see raw output."
+                        f"Run with --verbose to see raw output and report this as a bug."
                     )
                 
                 result = CVEResult(
@@ -158,6 +163,7 @@ class CVEAnalyzer:
             'update will be installed',
             'available errata',
             'security notice(s) available',  # DNF format
+            'updateinfo info',  # DNF shows this header when advisory exists
             parsed_info.get('advisory') is not None
         ]
         
@@ -172,6 +178,14 @@ class CVEAnalyzer:
         # If we have an advisory but no clear status, assume available
         if parsed_info.get('advisory'):
             return CVEStatus.AVAILABLE
+        
+        # DNF might just show CVE info without clear available/installed indicators
+        # Check if output has substantive content (more than just headers)
+        lines = [l.strip() for l in raw_output.split('\n') if l.strip()]
+        if len(lines) > 3:  # More than just headers
+            # Has content but no clear status - check for update information
+            if any(keyword in output_lower for keyword in ['update', 'package', 'fix', 'patch', 'version']):
+                return CVEStatus.AVAILABLE
         
         # Check for "not applicable" indicators
         not_applicable_indicators = [
