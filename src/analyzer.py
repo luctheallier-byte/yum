@@ -39,12 +39,24 @@ class CVEAnalyzer:
             # Get updateinfo for this CVE
             output = self.yum.get_cve_info(cve)
             
+            if self.verbose and output:
+                import sys
+                print(f"\nDEBUG: Raw output for {cve}:", file=sys.stderr)
+                print(f"{output[:500]}...", file=sys.stderr) if len(output) > 500 else print(output, file=sys.stderr)
+            
             if output is None:
-                # No information available
+                # No information available - provide helpful description
+                description = (
+                    f"No Red Hat advisory found for {cve}. "
+                    f"Possible reasons: (1) CVE doesn't affect RHEL {self.system.os_version}, "
+                    f"(2) Red Hat hasn't released an advisory yet, "
+                    f"(3) affected package not installed on this system. "
+                    f"Check https://access.redhat.com/security/cve/{cve} for details."
+                )
                 result = CVEResult(
                     cve=cve,
                     status=CVEStatus.NOT_AVAILABLE,
-                    description="No update information available for this CVE"
+                    description=description
                 )
             else:
                 # Parse the output
@@ -56,14 +68,27 @@ class CVEAnalyzer:
                 # Map severity
                 severity = self._map_severity(info.get('severity'))
                 
+                # Add helpful description for UNKNOWN status
+                description = info.get('description')
+                if status == CVEStatus.UNKNOWN and not description:
+                    description = (
+                        f"Unable to determine status from dnf/yum output. "
+                        f"The CVE was found in the database but the response format was unexpected. "
+                        f"Run with --verbose to see raw output."
+                    )
+                
                 result = CVEResult(
                     cve=cve,
                     status=status,
                     advisory=info.get('advisory'),
                     packages=info.get('packages', []),
                     severity=severity,
-                    description=info.get('description')
+                    description=description
                 )
+                
+                if self.verbose:
+                    import sys
+                    print(f"DEBUG: Determined status={status.value}, advisory={info.get('advisory')}, packages={info.get('packages')}", file=sys.stderr)
             
             # Cache the result
             self._cache[cve] = result
