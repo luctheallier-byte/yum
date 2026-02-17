@@ -100,12 +100,14 @@ class YumInterface:
             if not output.strip():
                 return None
             
-            # Check for common "not found" messages (both yum and dnf)
+            # Check for common "not found" messages (both yum and dnf, multiple languages)
             not_found_indicators = [
                 "updateinfo info done",
                 "no matching advisories",
                 "no update information",
                 "notice(s) listed",  # DNF when no results
+                "0 packages",  # DNF no packages
+                "keine",  # German: none/no
             ]
             
             output_lower = output.lower()
@@ -113,7 +115,26 @@ class YumInterface:
             # For DNF, if output only contains header/footer, no actual advisory
             if self.package_manager == 'dnf':
                 # DNF outputs "0 updates" or similar when nothing found
-                if re.search(r'\b0\s+(updates?|notices?|advisories?)', output_lower):
+                if re.search(r'\b0\s+(updates?|notices?|advisories?|pakete)', output_lower):
+                    return None
+            
+            # Check if output only contains warnings/metadata messages but no CVE data
+            # These patterns indicate no actual CVE information
+            metadata_only_patterns = [
+                r'subscription management',  # Subscription warnings (English)
+                r'subscription-manager',
+                r'letzte prüfung',  # Last check (German)
+                r'last.*check.*metadata',  # Metadata check messages
+                r'nicht root',  # Not root (German)
+                r'not root',
+            ]
+            
+            # If output only contains metadata warnings and no substantive content
+            if any(re.search(pattern, output_lower) for pattern in metadata_only_patterns):
+                # Check if there's any actual CVE/advisory content
+                has_content = any(keyword in output_lower for keyword in 
+                                 ['rhsa', 'rhba', 'rhea', 'cve-', 'advisory', 'severity', 'importance'])
+                if not has_content:
                     return None
             
             if any(indicator in output_lower for indicator in not_found_indicators):
