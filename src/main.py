@@ -123,7 +123,7 @@ Examples:
         # Handle --list-all
         if args.list_all:
             print("Fetching list of all available CVE updates...")
-            analyzer = CVEAnalyzer(system)
+            analyzer = CVEAnalyzer(system, verbose=args.verbose)
             cves = analyzer.get_available_cves()
             
             if cves:
@@ -168,7 +168,7 @@ Examples:
             print()
         
         # Analyze CVEs
-        analyzer = CVEAnalyzer(system)
+        analyzer = CVEAnalyzer(system, verbose=args.verbose)
         show_progress = not args.no_progress and not args.output
         results = analyzer.analyze_cves(cve_list, show_progress=show_progress)
         

@@ -6,6 +6,8 @@ A command-line tool to simplify the verification of Qualys findings concerning v
 
 This tool automates the process of checking whether CVEs (Common Vulnerabilities and Exposures) have been patched on RHEL/CentOS systems. It leverages the `yum updateinfo` or `dnf updateinfo` commands to determine the status of security fixes for a list of CVEs.
 
+**Full support for both yum (RHEL 6-7) and dnf (RHEL 8-10+)** with automatic detection and proper command handling for each package manager.
+
 ### Key Features
 
 - ✅ **Check CVE Status**: Determine if CVEs are patched, available, or not applicable
@@ -295,6 +297,37 @@ split -l 50 large-cve-list.txt chunk-
 ./vuln-check --input chunk-ab --output report-2.json --format json
 ```
 
+### "Status: UNKNOWN" for all CVEs on RHEL 8+/DNF
+
+If you're seeing `Status: UNKNOWN` for all CVEs on RHEL 8, 9, 10, or other systems using DNF, this has been fixed! The tool now correctly detects and uses DNF-specific commands.
+
+**To diagnose issues**, run with verbose mode:
+```bash
+./vuln-check CVE-2023-1234 --verbose
+```
+
+This will show:
+- Detected package manager (yum or dnf)
+- Commands being executed  
+- Raw command output for debugging
+
+**Common causes:**
+1. **No subscription/repository access**: Verify with `dnf repolist`
+2. **CVE not in Red Hat database**: Some CVEs may not have RHSA advisories
+3. **Outdated metadata**: Run `sudo dnf clean all && sudo dnf makecache`
+
+**Example verbose output:**
+```bash
+$ ./vuln-check CVE-2024-1234 --verbose
+Detecting system information...
+System: RHEL 10.1 (dnf)
+
+Checking 1 CVE(s)...
+
+DEBUG: Running command: dnf updateinfo info CVE-2024-1234
+DEBUG: Exit code: 0
+```
+
 ## Architecture
 
 The tool consists of several modules:
@@ -358,6 +391,16 @@ For issues and questions:
 - Check system requirements
 
 ## Changelog
+
+### Version 1.0.1 (2026-02-17)
+
+- **Fixed**: DNF support for RHEL 8, 9, 10+ systems
+  - Now uses correct DNF commands (`dnf updateinfo list --security`)
+  - Improved parsing for DNF output format
+  - Better status detection for DNF responses
+- **Added**: Verbose mode debug output with `--verbose` flag
+- **Added**: Unit tests for main entry point
+- **Improved**: Status detection logic for both yum and dnf
 
 ### Version 1.0.0 (2026-02-17)
 

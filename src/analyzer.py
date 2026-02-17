@@ -10,15 +10,17 @@ from .yum_interface import YumInterface
 class CVEAnalyzer:
     """Analyzes CVE status using yum/dnf updateinfo"""
     
-    def __init__(self, system: SystemInfo):
+    def __init__(self, system: SystemInfo, verbose: bool = False):
         """Initialize CVEAnalyzer
         
         Args:
             system: SystemInfo object
+            verbose: Enable verbose output for debugging
         """
         self.system = system
-        self.yum = YumInterface(system)
+        self.yum = YumInterface(system, verbose=verbose)
         self._cache = {}  # Cache for updateinfo results
+        self.verbose = verbose
     
     def analyze_cve(self, cve: str) -> CVEResult:
         """Analyze a single CVE
@@ -112,31 +114,38 @@ class CVEAnalyzer:
         """
         output_lower = raw_output.lower()
         
+        # Check for indicators that update is already installed/patched
+        installed_indicators = [
+            'installed packages',
+            'already installed',
+            'up to date',
+            'installed errata',
+            'security notice(s) installed',  # DNF format
+        ]
+        
+        if any(indicator in output_lower for indicator in installed_indicators):
+            return CVEStatus.PATCHED
+        
         # Check for indicators that update is available but not installed
         available_indicators = [
             'available packages',
             'available updates',
             'update will be installed',
+            'available errata',
+            'security notice(s) available',  # DNF format
             parsed_info.get('advisory') is not None
         ]
         
         if any(indicator if isinstance(indicator, bool) else indicator in output_lower 
                for indicator in available_indicators):
-            
-            # Check if it's already installed
-            installed_indicators = [
-                'installed packages',
-                'already installed',
-                'up to date'
-            ]
-            
-            if any(indicator in output_lower for indicator in installed_indicators):
-                return CVEStatus.PATCHED
-            else:
-                return CVEStatus.AVAILABLE
+            return CVEStatus.AVAILABLE
         
-        # If we have package information, it's available
+        # If we have package information, it's likely available
         if parsed_info.get('packages'):
+            return CVEStatus.AVAILABLE
+        
+        # If we have an advisory but no clear status, assume available
+        if parsed_info.get('advisory'):
             return CVEStatus.AVAILABLE
         
         # Check for "not applicable" indicators

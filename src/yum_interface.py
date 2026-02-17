@@ -11,14 +11,16 @@ from .models import SystemInfo
 class YumInterface:
     """Interface for executing and parsing yum/dnf commands"""
     
-    def __init__(self, system: SystemInfo):
+    def __init__(self, system: SystemInfo, verbose: bool = False):
         """Initialize YumInterface
         
         Args:
             system: SystemInfo object containing package manager info
+            verbose: Enable verbose output for debugging
         """
         self.system = system
         self.package_manager = system.package_manager
+        self.verbose = verbose
     
     def get_updateinfo(self, cve: Optional[str] = None, timeout: int = 60) -> str:
         """Get updateinfo output for CVE or all updates
@@ -39,7 +41,15 @@ class YumInterface:
         if cve:
             cmd.extend(['info', cve])
         else:
-            cmd.extend(['list', 'cves', '--quiet'])
+            # Different commands for yum vs dnf
+            if self.package_manager == 'dnf':
+                cmd.extend(['list', '--security'])
+            else:
+                cmd.extend(['list', 'cves', '--quiet'])
+        
+        if self.verbose:
+            import sys
+            print(f"DEBUG: Running command: {' '.join(cmd)}", file=sys.stderr)
         
         try:
             result = subprocess.run(
@@ -48,6 +58,11 @@ class YumInterface:
                 text=True,
                 timeout=timeout
             )
+            
+            if self.verbose:
+                print(f"DEBUG: Exit code: {result.returncode}", file=sys.stderr)
+                if result.stderr:
+                    print(f"DEBUG: Stderr: {result.stderr[:500]}", file=sys.stderr)
             
             # Check if command succeeded
             if result.returncode != 0:
@@ -85,14 +100,22 @@ class YumInterface:
             if not output.strip():
                 return None
             
-            # Check for common "not found" messages
+            # Check for common "not found" messages (both yum and dnf)
             not_found_indicators = [
                 "updateinfo info done",
                 "no matching advisories",
-                "no update information"
+                "no update information",
+                "notice(s) listed",  # DNF when no results
             ]
             
             output_lower = output.lower()
+            
+            # For DNF, if output only contains header/footer, no actual advisory
+            if self.package_manager == 'dnf':
+                # DNF outputs "0 updates" or similar when nothing found
+                if re.search(r'\b0\s+(updates?|notices?|advisories?)', output_lower):
+                    return None
+            
             if any(indicator in output_lower for indicator in not_found_indicators):
                 return None
             
@@ -172,24 +195,24 @@ class YumInterface:
         for line in lines:
             line_stripped = line.strip()
             
-            # Match advisory ID
-            if 'Update ID' in line or 'Advisory' in line:
+            # Match advisory ID (both RHSA and other formats)
+            if any(keyword in line for keyword in ['Update ID', 'Advisory', 'ID']):
                 match = re.search(r'(RHSA|RHBA|RHEA)-\d{4}:\d+', line)
                 if match:
                     info['advisory'] = match.group(0)
             
-            # Match severity
-            if 'Severity' in line or 'severity' in line:
+            # Match severity (DNF and yum formats)
+            if any(keyword in line for keyword in ['Severity', 'severity', 'Importance']):
                 for sev in ['Critical', 'Important', 'Moderate', 'Low']:
                     if sev in line:
                         info['severity'] = sev
                         break
             
-            # Match type
-            if 'Type' in line:
-                for typ in ['security', 'bugfix', 'enhancement']:
-                    if typ in line.lower():
-                        info['type'] = typ
+            # Match type (both yum and dnf)
+            if 'Type' in line or 'type' in line:
+                for typ in ['security', 'bugfix', 'enhancement', 'Security', 'Bugfix', 'Enhancement']:
+                    if typ in line:
+                        info['type'] = typ.lower()
                         break
             
             # Match packages
