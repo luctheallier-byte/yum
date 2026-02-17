@@ -52,11 +52,13 @@ class CVEAnalyzer:
             if output is None:
                 # No information available - provide helpful description
                 description = (
-                    f"No Red Hat advisory found for {cve}. "
-                    f"Possible reasons: (1) CVE doesn't affect RHEL {self.system.os_version}, "
-                    f"(2) Red Hat hasn't released an advisory yet, "
-                    f"(3) affected package not installed on this system. "
-                    f"Check https://access.redhat.com/security/cve/{cve} for details."
+                    f"No information returned by {self.system.package_manager} for {cve}. "
+                    f"This typically means: (1) The affected package is NOT INSTALLED on this system "
+                    f"({self.system.package_manager} only shows updates for installed packages), "
+                    f"(2) CVE doesn't affect RHEL {self.system.os_version}, or "
+                    f"(3) Red Hat hasn't released an advisory yet. "
+                    f"To verify if an advisory exists, check Red Hat Security Data API or visit "
+                    f"https://access.redhat.com/security/cve/{cve} in a web browser."
                 )
                 result = CVEResult(
                     cve=cve,

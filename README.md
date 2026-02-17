@@ -187,10 +187,24 @@ The tool reports one of the following statuses for each CVE:
 
 - **PATCHED** ✓: The security fix is installed on the system
 - **AVAILABLE** !: A security fix is available but not yet installed
-- **NOT AVAILABLE** ✗: No security fix is available from repositories
+- **NOT AVAILABLE** ✗: No security fix information found (see note below)
 - **NOT APPLICABLE** -: The CVE does not affect installed packages
 - **UNKNOWN** ?: Unable to determine status
 - **ERROR** ⚠: An error occurred while checking this CVE
+
+### Important: NOT AVAILABLE Status
+
+**NOT AVAILABLE** means `dnf/yum updateinfo` returned no information. This happens when:
+
+1. **The affected package is NOT INSTALLED** (most common) - `dnf/yum` only shows updates for packages currently installed on your system. Even if Red Hat has published an RHSA advisory, you won't see it if the vulnerable package isn't installed.
+
+2. **CVE doesn't affect your RHEL version** - The vulnerability may only affect different RHEL versions
+
+3. **No Red Hat advisory published yet** - Red Hat is still evaluating or hasn't released a patch
+
+**Example:** CVE-2025-66200 affects `httpd`, but if Apache HTTP Server isn't installed on your system, the tool will report `NOT AVAILABLE` even though RHSA-2025:23932 exists.
+
+**To verify:** Check Red Hat's security portal at `https://access.redhat.com/security/cve/CVE-XXXX-YYYY` to see if an advisory exists regardless of what's installed on your system.
 
 ## Important Notes
 
@@ -327,6 +341,60 @@ Checking 1 CVE(s)...
 DEBUG: Running command: dnf updateinfo info CVE-2024-1234
 DEBUG: Exit code: 0
 ```
+
+### CVE Shows "NOT AVAILABLE" But Red Hat Advisory Exists
+
+**Scenario:** You know Red Hat published an RHSA for a CVE, but `vuln-check` reports `NOT AVAILABLE`.
+
+**Cause:** The affected package is **not installed** on your system. DNF/yum only show updates for packages you already have installed.
+
+**Example:**
+- CVE-2025-66200 affects `httpd` (Apache HTTP Server)
+- RHSA-2025:23932 exists for RHEL 10
+- But if `httpd` is not installed, `dnf updateinfo info CVE-2025-66200` returns nothing
+
+**To verify:**
+```bash
+# Check if the package is installed
+rpm -q httpd
+
+# Check if an advisory exists using Red Hat's API (shows all RHEL versions)
+curl -s "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-66200.json" | \
+  python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+# Try different field names for CVE ID
+cve_id = data.get('CVE') or data.get('name') or data.get('cve') or 'CVE-2025-66200'
+print(f'CVE: {cve_id}')
+print(f'Severity: {data.get(\"threat_severity\", \"Unknown\")}')
+print(f'Public Date: {data.get(\"public_date\", \"Unknown\")}')
+print(f'\nAffected Releases WITH Fixes:')
+for release in data.get('affected_release', []):
+    product = release.get('product_name', 'Unknown')
+    advisory = release.get('advisory', 'No advisory')
+    package = release.get('package', 'Unknown')
+    print(f'  {product}')
+    print(f'    Advisory: {advisory}')
+    print(f'    Package: {package}')
+print(f'\nAffected Products WITHOUT Fixes:')
+for state in data.get('package_state', []):
+    product = state.get('product_name', 'Unknown')
+    reason = state.get('fix_state', 'Unknown')
+    print(f'  {product}: {reason}')
+"
+
+# Or simply open in a browser
+xdg-open "https://access.redhat.com/security/cve/CVE-2025-66200"  # Linux
+open "https://access.redhat.com/security/cve/CVE-2025-66200"      # macOS
+
+# If you want to see the advisory anyway
+dnf info httpd  # Shows available package info
+```
+
+**What this means:**
+- If the package **is not installed**, your system is **not vulnerable** to this CVE
+- `NOT AVAILABLE` is technically correct - the update isn't available because you don't have the package
+- This is by design: `vuln-check` shows what's relevant to YOUR system, not all possible CVEs
 
 ## Architecture
 
